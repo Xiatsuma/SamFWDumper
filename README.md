@@ -84,6 +84,14 @@ That link is what you'll paste into the workflow.
 | `PIT file` | Partition table from CSC |
 | `wallpaper-res.apk` | Wallpaper APK from priv-app |
 
+---
+
+**Recovery Patcher** - Patching stock recovery img to support fastboot and adb sideload (WIP)
+
+`recovery.img` , `vendor_boot.img`
+
+---
+
 ## What's Happening Behind the Scenes
 
 1. Downloads the firmware zip
