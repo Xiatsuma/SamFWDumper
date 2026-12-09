@@ -35,7 +35,6 @@ on:
         options:
         - 'gofile'
         - 'github releases'
-        - 'both (gofile & github releases)'
       extract_system:
         description: 'system.img'
         type: boolean
@@ -172,10 +171,10 @@ jobs:
           echo "csc_code=$CSC_CODE" >> $GITHUB_OUTPUT
           echo "release_tag=$RELEASE_TAG" >> $GITHUB_OUTPUT
 
-      - name: Upload
+      - name: Upload to GoFile
+        if: ${{ github.event.inputs.upload_destination == 'gofile' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DEST: ${{ github.event.inputs.upload_destination }}
         run: |
           if [ ! -d "processed" ] || [ -z "$(ls -A processed)" ]; then
             echo "❌ No files to upload"
@@ -185,55 +184,57 @@ jobs:
           NOTES_FILE=$(mktemp)
           LINKS_FILE="links.txt"
           > "$LINKS_FILE"
-          ASSETS=()
-          SIZE_LIMIT=2147483648   # GitHub's per-file release asset limit (2GB)
 
           for FILE in processed/*; do
             [ -f "$FILE" ] || continue
             BASENAME=$(basename "$FILE")
-            FILESIZE=$(stat -c%s "$FILE")
-
-            USE_GOFILE=false
-            USE_GH=false
-
-            case "$DEST" in
-              "gofile")
-                USE_GOFILE=true
-                ;;
-              "github releases")
-                # Files over the limit fall back to GoFile automatically
-                if [ "$FILESIZE" -gt "$SIZE_LIMIT" ]; then
-                  USE_GOFILE=true
-                else
-                  USE_GH=true
-                fi
-                ;;
-              "both")
-                USE_GOFILE=true
-                # GitHub only gets files that fit under the limit
-                [ "$FILESIZE" -le "$SIZE_LIMIT" ] && USE_GH=true
-                ;;
-            esac
-
-            if $USE_GOFILE; then
-              if bash upload_gofile.sh "$FILE"; then
-                GOFILE_URL=$(cat download_url.txt)
-                echo "${BASENAME}: ${GOFILE_URL}" >> "$NOTES_FILE"
-                echo "${GOFILE_URL}" >> "$LINKS_FILE"
-              else
-                echo "${BASENAME}: ❌ GoFile upload failed" >> "$NOTES_FILE"
-              fi
-            fi
-
-            if $USE_GH; then
-              ASSETS+=("$FILE")
+            if bash upload_gofile.sh "$FILE"; then
+              GOFILE_URL=$(cat download_url.txt)
+              echo "${BASENAME}: ${GOFILE_URL}" >> "$NOTES_FILE"
+              echo "${GOFILE_URL}" >> "$LINKS_FILE"
+            else
+              echo "${BASENAME}: ❌ GoFile upload failed" >> "$NOTES_FILE"
             fi
           done
 
-          # Attach links.txt only if it actually contains links
-          if [ -s "$LINKS_FILE" ]; then
-            ASSETS+=("$LINKS_FILE")
+          gh release create "${{ steps.fwinfo.outputs.release_tag }}" \
+            --title "${{ steps.fwinfo.outputs.ap_code }} | ${{ steps.fwinfo.outputs.csc_code }}" \
+            --notes-file "$NOTES_FILE" \
+            "$LINKS_FILE"
+
+          rm -f "$NOTES_FILE"
+
+      - name: Upload to GitHub Releases
+        if: ${{ github.event.inputs.upload_destination == 'github releases' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ ! -d "processed" ] || [ -z "$(ls -A processed)" ]; then
+            echo "❌ No files to upload"
+            exit 1
           fi
+
+          NOTES_FILE=$(mktemp)
+          ASSETS=()
+          SIZE_LIMIT=2147483648
+
+          for FILE in processed/*; do
+            [ -f "$FILE" ] || continue
+            FILESIZE=$(stat -c%s "$FILE")
+            BASENAME=$(basename "$FILE")
+            PART_NAME=$(echo "$BASENAME" | sed 's/\.img.*//')
+
+            if [ "$FILESIZE" -gt "$SIZE_LIMIT" ]; then
+              if bash upload_gofile.sh "$FILE"; then
+                GOFILE_URL=$(cat download_url.txt)
+                echo "${PART_NAME}: ${GOFILE_URL}" >> "$NOTES_FILE"
+              else
+                echo "${PART_NAME}: ❌ GoFile upload failed" >> "$NOTES_FILE"
+              fi
+            else
+              ASSETS+=("$FILE")
+            fi
+          done
 
           gh release create "${{ steps.fwinfo.outputs.release_tag }}" \
             --title "${{ steps.fwinfo.outputs.ap_code }} | ${{ steps.fwinfo.outputs.csc_code }}" \
