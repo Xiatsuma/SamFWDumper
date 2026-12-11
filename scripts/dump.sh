@@ -49,7 +49,7 @@ for PART in $SELECTED_PARTITIONS; do
 done
 
 echo ""; echo "[1/5] Downloading..."
-samloader download --model "$MODEL" --region "$REGION" --no-extract 2>&1 | tail -3
+samloader download --model "$MODEL" --region "$REGION" 2>&1 | tail -3
 ZIP_FILE=$(ls -t *.zip 2>/dev/null | head -1)
 [ ! -f "$ZIP_FILE" ] && { echo "❌ Download failed"; exit 1; }
 FILESIZE=$(stat -c%s "$ZIP_FILE")
