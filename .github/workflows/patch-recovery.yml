@@ -1,0 +1,199 @@
+# =============================================================================
+# SamFWDumper - Automated Samsung Firmware Extraction
+# Copyright (C) 2026 Xiatsuma
+# Licensed under PolyForm Noncommercial License 1.0.0
+# https://polyformproject.org/licenses/noncommercial/1.0.0
+#
+# You may NOT use this file except in compliance with the License.
+# Commercial use, removal of this header, or distribution without attribution
+# is strictly prohibited. For permissions: https://github.com/Xiatsuma
+# =============================================================================
+
+name: Recovery Patcher
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: 'SamFW Direct Download Link'
+        required: true
+      compression:
+        description: 'Compression level'
+        required: true
+        default: '0'
+        type: choice
+        options:
+        - '0'
+        - '3'
+        - '6'
+        - '9'
+      upload_destination:
+        description: 'Upload destination'
+        required: true
+        default: 'gofile'
+        type: choice
+        options:
+        - 'gofile'
+        - 'github releases'
+      extract_vendor_boot:
+        description: 'vendor_boot.img'
+        type: boolean
+        default: false
+      extract_recovery:
+        description: 'recovery.img'
+        type: boolean
+        default: false
+
+jobs:
+  patching:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            jq \
+            xz-utils \
+            lz4 \
+            unzip \
+            curl \
+            binutils \
+            android-sdk-libsparse-utils
+
+      - name: Make tools executable
+        run: chmod +x tools/android-tools/* tools/erofs-utils/* upload_gofile.sh scripts/dump.sh
+
+      - name: Run Dump Script
+        run: |
+          PARTITIONS=""
+          ${{ github.event.inputs.extract_vendor_boot }} && PARTITIONS="$PARTITIONS vendor_boot"
+          ${{ github.event.inputs.extract_recovery }} && PARTITIONS="$PARTITIONS recovery"
+          
+          PARTITIONS="${PARTITIONS# }"
+          
+          if [ -z "$PARTITIONS" ]; then
+            echo "❌ No partitions selected! Please check at least one box."
+            exit 1
+          fi
+          
+          bash scripts/dump.sh \
+            "${{ github.event.inputs.url }}" \
+            "${{ github.event.inputs.compression }}" \
+            "$PARTITIONS"
+
+      - name: Get Firmware Info
+        id: fwinfo
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          AP_CODE=$(cat ap_code.txt 2>/dev/null || echo "Unknown")
+          CSC_CODE=$(cat csc_code.txt 2>/dev/null || echo "Unknown")
+          BASE_TAG=$(date +"%d%m%Y_%H,%M,%S")
+          RELEASE_TAG="$BASE_TAG"
+          if gh release view "$RELEASE_TAG" &>/dev/null 2>&1; then
+            SUFFIX=1
+            while gh release view "${BASE_TAG}_${SUFFIX}" &>/dev/null 2>&1; do
+              SUFFIX=$((SUFFIX + 1))
+            done
+            RELEASE_TAG="${BASE_TAG}_${SUFFIX}"
+          fi
+          echo "ap_code=$AP_CODE" >> $GITHUB_OUTPUT
+          echo "csc_code=$CSC_CODE" >> $GITHUB_OUTPUT
+          echo "release_tag=$RELEASE_TAG" >> $GITHUB_OUTPUT
+
+      - name: Patch Recovery
+        run: |
+          set -e
+          RECOVERY_XZ=$(find processed -maxdepth 1 -type f -name 'recovery*.img.xz' | head -n 1)
+          RECOVERY_IMG=$(find processed -maxdepth 1 -type f -name 'recovery*.img' | head -n 1)
+
+          if [ -n "$RECOVERY_XZ" ]; then
+            echo "Patching compressed recovery: $RECOVERY_XZ"
+            TMP_RECOVERY=$(mktemp --suffix=.img)
+            xz -d -c "$RECOVERY_XZ" > "$TMP_RECOVERY"
+            bash scripts/recovery-patch.sh "$TMP_RECOVERY"
+            xz -f -c "$TMP_RECOVERY" > "$RECOVERY_XZ"
+            rm -f "$TMP_RECOVERY"
+          elif [ -n "$RECOVERY_IMG" ]; then
+            echo "Patching recovery: $RECOVERY_IMG"
+            bash scripts/recovery-patch.sh "$RECOVERY_IMG"
+          else
+            echo "No recovery image was extracted; skipping recovery patch."
+          fi
+
+      - name: Upload to GoFile
+        if: ${{ github.event.inputs.upload_destination == 'gofile' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ ! -d "processed" ] || [ -z "$(ls -A processed)" ]; then
+            echo "❌ No files to upload"
+            exit 1
+          fi
+
+          NOTES_FILE=$(mktemp)
+          LINKS_FILE="links.txt"
+          > "$LINKS_FILE"
+
+          for FILE in processed/*; do
+            [ -f "$FILE" ] || continue
+            BASENAME=$(basename "$FILE")
+            if bash upload_gofile.sh "$FILE"; then
+              GOFILE_URL=$(cat download_url.txt)
+              echo "${BASENAME}: ${GOFILE_URL}" >> "$NOTES_FILE"
+              echo "${GOFILE_URL}" >> "$LINKS_FILE"
+            else
+              echo "${BASENAME}: ❌ GoFile upload failed" >> "$NOTES_FILE"
+            fi
+          done
+
+          gh release create "${{ steps.fwinfo.outputs.release_tag }}" \
+            --title "${{ steps.fwinfo.outputs.ap_code }} | ${{ steps.fwinfo.outputs.csc_code }}" \
+            --notes-file "$NOTES_FILE" \
+            "$LINKS_FILE"
+
+          rm -f "$NOTES_FILE"
+
+      - name: Upload to GitHub Releases
+        if: ${{ github.event.inputs.upload_destination == 'github releases' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ ! -d "processed" ] || [ -z "$(ls -A processed)" ]; then
+            echo "❌ No files to upload"
+            exit 1
+          fi
+
+          NOTES_FILE=$(mktemp)
+          ASSETS=()
+          SIZE_LIMIT=2147483648
+
+          for FILE in processed/*; do
+            [ -f "$FILE" ] || continue
+            FILESIZE=$(stat -c%s "$FILE")
+            BASENAME=$(basename "$FILE")
+            PART_NAME=$(echo "$BASENAME" | sed 's/\.img.*//')
+
+            if [ "$FILESIZE" -gt "$SIZE_LIMIT" ]; then
+              if bash upload_gofile.sh "$FILE"; then
+                GOFILE_URL=$(cat download_url.txt)
+                echo "${PART_NAME}: ${GOFILE_URL}" >> "$NOTES_FILE"
+              else
+                echo "${PART_NAME}: ❌ GoFile upload failed" >> "$NOTES_FILE"
+              fi
+            else
+              ASSETS+=("$FILE")
+            fi
+          done
+
+          gh release create "${{ steps.fwinfo.outputs.release_tag }}" \
+            --title "${{ steps.fwinfo.outputs.ap_code }} | ${{ steps.fwinfo.outputs.csc_code }}" \
+            --notes-file "$NOTES_FILE" \
+            "${ASSETS[@]}"
+
+          rm -f "$NOTES_FILE"
