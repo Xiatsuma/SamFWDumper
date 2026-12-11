@@ -25,19 +25,12 @@ Done. You only do this once.
 
 ---
 
-## How to Get a Firmware Link
+## What You Need
 
-Before using this tool, you need a direct download link from SamFW. Here's how:
+- Your device model (e.g., `SM-S918B`)
+- Your region/CSC code (e.g., `EUX`)
 
-1. Go to [samfw.com](https://samfw.com) and search for your device, you can type the model number (e.g., `SM-S918B`) or the device name (e.g., `S23 Ultra`), then pick your region/CSC (e.g., `EUX`)
-
-2. Choose the firmware version, then click the red button **"Download SamFW Server"**
-
-3. Wait a moment, a **"Download"** button will appear. Click it, then **cancel the download immediately**
-
-4. Now right-click the same **"Download"** button again (or long-press if you're on Android) and select **"Copy link address"**
-
-That link is what you'll paste into the workflow.
+That's it. No SamFW link required, the firmware is downloaded straight from Samsung's servers with [samloader-rs](https://github.com/topjohnwu/samloader-rs).
 
 ---
 
@@ -50,7 +43,7 @@ That link is what you'll paste into the workflow.
 
 **Steps (same for both):**
 - Go to **Actions** → pick your workflow above
-- Paste your SamFW link
+- Enter your model and region/CSC
 - Pick compression 0~9 (0 = fast but big file, 9 = slow but small file)
 - Choose upload destination (GoFile or GitHub Releases)
 - Tick what you want (see below)
@@ -86,7 +79,7 @@ That link is what you'll paste into the workflow.
 
 ## What's Happening Behind the Scenes
 
-1. Downloads the firmware zip
+1. Downloads the firmware zip with samloader-rs (model + region)
 2. Unzips it, finds the AP tar (and CSC when extracting PIT)
 3. Checks for dynamic partitions and unpacks super.img if found
 4. Grabs exactly what you selected, nothing extra
@@ -108,6 +101,7 @@ For commercial licensing inquiries, contact the repository owner via GitHub.
 
 This project relies on several open-source tools:
 
+- [topjohnwu/samloader-rs](https://github.com/topjohnwu/samloader-rs) (Apache-2.0) - Samsung firmware download
 - [nmeum/android-tools](https://github.com/nmeum/android-tools) (Apache-2.0) - simg2img, img2simg, ext2simg, append2simg
 - [LonelyFool/lpunpack_and_lpmake](https://github.com/LonelyFool/lpunpack_and_lpmake) (Apache-2.0) - lpunpack, lpdump, lpmake
 - [sekaiacg/erofs-utils](https://github.com/sekaiacg/erofs-utils) (GPL-2.0/Apache-2.0) - EROFS filesystem tools

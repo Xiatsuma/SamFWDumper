@@ -15,23 +15,27 @@ echo "════════════════════════�
 echo "   Universal Samsung Firmware Extractor"
 echo "═══════════════════════════════════════"
 
-URL="$1"
-COMPRESSION_LEVEL="${2:-0}"
-WANT_APP="${3:-false}"
-WANT_BIN="${4:-false}"
-WANT_CAMERADATA="${5:-false}"
-WANT_ETC="${6:-false}"
-WANT_LIB="${7:-false}"
-WANT_LIB64="${8:-false}"
-WANT_MEDIA="${9:-false}"
-WANT_PRIV_APP="${10:-false}"
-WANT_SAIV="${11:-false}"
-WANT_CONFIG="${12:-false}"
-WANT_SUPER_CONFIG="${13:-false}"
-WANT_BUILD_PROP="${14:-false}"
-WANT_FRAMEWORK_RRO="${15:-false}"
-WANT_PIT="${16:-false}"
-WANT_WALLPAPER_RES="${17:-false}"
+MODEL="$1"
+REGION="$2"
+COMPRESSION_LEVEL="${3:-0}"
+WANT_APP="${4:-false}"
+WANT_BIN="${5:-false}"
+WANT_CAMERADATA="${6:-false}"
+WANT_ETC="${7:-false}"
+WANT_LIB="${8:-false}"
+WANT_LIB64="${9:-false}"
+WANT_MEDIA="${10:-false}"
+WANT_PRIV_APP="${11:-false}"
+WANT_SAIV="${12:-false}"
+WANT_CONFIG="${13:-false}"
+WANT_SUPER_CONFIG="${14:-false}"
+WANT_BUILD_PROP="${15:-false}"
+WANT_FRAMEWORK_RRO="${16:-false}"
+WANT_PIT="${17:-false}"
+WANT_WALLPAPER_RES="${18:-false}"
+
+[ -z "$MODEL" ] && { echo "❌ No model"; exit 1; }
+[ -z "$REGION" ] && { echo "❌ No region"; exit 1; }
 
 chmod +x tools/android-tools/* tools/erofs-utils/* 2>/dev/null || true
 
@@ -63,7 +67,7 @@ if [ -z "$TARGETS" ] && [ "$WANT_SUPER_CONFIG" != "true" ] && [ "$WANT_FRAMEWORK
 fi
 
 echo ""; echo "[1/8] Downloading..."
-wget -q --no-check-certificate --content-disposition "$URL"
+samloader download --model "$MODEL" --region "$REGION"
 ZIP_FILE=$(ls -t *.zip 2>/dev/null | head -1)
 [ ! -f "$ZIP_FILE" ] && { echo "❌ Download failed"; exit 1; }
 FILESIZE=$(stat -c%s "$ZIP_FILE")
