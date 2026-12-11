@@ -14,8 +14,11 @@ name: Images Extractor
 on:
   workflow_dispatch:
     inputs:
-      url:
-        description: 'SamFW Direct Download Link'
+      model:
+        description: 'Device model (e.g. SM-S918B)'
+        required: true
+      region:
+        description: 'Region/CSC code (e.g. EUX)'
         required: true
       compression:
         description: 'Compression level'
@@ -117,6 +120,13 @@ jobs:
             binutils \
             android-sdk-libsparse-utils
 
+      - name: Install samloader
+        run: |
+          curl -fsSL -o samloader.zip \
+            "https://github.com/topjohnwu/samloader-rs/releases/download/2.2.0/samloader-v2.2.0-linux-x86_64.zip"
+          unzip -o samloader.zip -d samloader-bin
+          sudo install -m 0755 samloader-bin/samloader /usr/local/bin/samloader
+
       - name: Make tools executable
         run: chmod +x tools/android-tools/* tools/erofs-utils/* upload_gofile.sh scripts/dump.sh
 
@@ -147,7 +157,8 @@ jobs:
           fi
           
           bash scripts/dump.sh \
-            "${{ github.event.inputs.url }}" \
+            "${{ github.event.inputs.model }}" \
+            "${{ github.event.inputs.region }}" \
             "${{ github.event.inputs.compression }}" \
             "$PARTITIONS"
 

@@ -15,11 +15,13 @@ echo "════════════════════════�
 echo "   Universal Samsung Firmware Extractor"
 echo "═══════════════════════════════════════"
 
-URL="$1"
-COMPRESSION_LEVEL="${2:-6}"
-SELECTED_PARTITIONS="$3"
+MODEL="$1"
+REGION="$2"
+COMPRESSION_LEVEL="${3:-6}"
+SELECTED_PARTITIONS="$4"
 
-[ -z "$URL" ] && { echo "❌ No URL"; exit 1; }
+[ -z "$MODEL" ] && { echo "❌ No model"; exit 1; }
+[ -z "$REGION" ] && { echo "❌ No region"; exit 1; }
 [ -z "$SELECTED_PARTITIONS" ] && { echo "❌ No partitions selected"; exit 1; }
 
 case "$COMPRESSION_LEVEL" in
@@ -47,7 +49,7 @@ for PART in $SELECTED_PARTITIONS; do
 done
 
 echo ""; echo "[1/5] Downloading..."
-wget --no-check-certificate --content-disposition "$URL" 2>&1 | tail -3
+samloader download --model "$MODEL" --region "$REGION" --no-extract 2>&1 | tail -3
 ZIP_FILE=$(ls -t *.zip 2>/dev/null | head -1)
 [ ! -f "$ZIP_FILE" ] && { echo "❌ Download failed"; exit 1; }
 FILESIZE=$(stat -c%s "$ZIP_FILE")
